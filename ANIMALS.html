@@ -1,0 +1,1135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animal Quiz</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for game aesthetics */
+        body { font-family: 'Inter', sans-serif; }
+
+        /* Style for the welcome screen background, filling the whole view */
+        .welcome-screen {
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+            /* Ensure it occupies the whole viewport */
+            width: 100vw; 
+            min-height: 100vh; /* Use min-height here */
+        }
+
+        /* Style for answer buttons container */
+        .answer-container {
+            display: flex;
+            align-items: center;
+            gap: 8px; /* Space between button and speaker icon */
+            width: 100%;
+        }
+
+        /* Style for answer buttons */
+        .answer-button {
+            transition: all 0.2s;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.06);
+            border: 2px solid transparent;
+            flex-grow: 1; /* Allows the button to take up most of the space */
+        }
+        .answer-button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+        }
+        
+        /* Ensure the main app container is a flex column to push content and footer */
+        #app {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            width: 100vw;
+            text-transform: uppercase;
+        }
+        
+        /* Maximize game container */
+        #quizContainer {
+            width: 100%;
+            max-width: none;
+            min-height: calc(100vh - 100px);
+        }
+        
+        /* Responsive image sizing */
+        @media (max-width: 768px) {
+            #quizContainer .relative {
+                width: 60vw;
+                height: 60vw;
+                max-width: 300px;
+                max-height: 300px;
+            }
+        }
+        
+        @media (min-width: 769px) {
+            #quizContainer .relative {
+                width: 320px;
+                height: 320px;
+            }
+        }
+        
+        /* Improve text readability */
+        #questionText {
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.1);
+        }
+        
+        /* Better button spacing */
+        .answer-container {
+            margin-bottom: 0.5rem;
+        }
+
+        /* Footer style at the end of the content */
+        .app-footer {
+            margin-top: auto; /* Pushes the footer to the bottom */
+            width: 100%;
+            text-align: center;
+            padding: 8px 0;
+            background-color: #f7f7f7;
+            color: #9ca3af;
+        }
+        
+        /* -------------------------------------- */
+        /* SPEAKER BUTTON STYLES */
+        /* -------------------------------------- */
+        .speaker-btn {
+            padding: 8px;
+            color: white;
+            border-radius: 9999px; /* Full rounded */
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+            transition: all 0.15s;
+            flex-shrink: 0; /* Prevents the button from shrinking */
+        }
+        .speaker-btn:hover:not(:disabled) {
+            transform: scale(1.1);
+        }
+        .speaker-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        .speaker-btn svg {
+             width: 20px;
+             height: 20px;
+        }
+        
+        /* 1. Question Speaker Button (Azul Marino) */
+        .speaker-btn-question {
+             background-color: #151c6c; /* Azul Marino (Indigo-800) */
+        }
+        .speaker-btn-question:hover:not(:disabled) {
+            background-color: #312e81; /* Indigo-900 */
+        }
+
+        /* 2. Option Speaker Button (Verde Oscuro) */
+        .speaker-btn-option {
+             background-color: #059669; /* Verde Oscuro (Emerald-600) */
+        }
+        .speaker-btn-option:hover:not(:disabled) {
+            background-color: #047857; /* Emerald-700 */
+        }
+
+        /* -------------------------------------- */
+        /* CONFETTI STYLES */
+        /* -------------------------------------- */
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #f00;
+            opacity: 0;
+            border-radius: 50%;
+            z-index: 1000;
+            pointer-events: none;
+        }
+        /* Define colors for confetti */
+        .confetti:nth-child(3n) { background-color: #f9d849; } /* Yellow */
+        .confetti:nth-child(3n+1) { background-color: #4dc2f4; } /* Blue */
+        .confetti:nth-child(3n+2) { background-color: #ef4444; } /* Red */
+
+        /* Animation class to trigger the confetti effect */
+        .animate-confetti {
+            animation: fall 3s ease-out forwards;
+        }
+
+        @keyframes fall {
+            0% { opacity: 1; transform: translateY(0) rotate(0deg); }
+            100% { opacity: 0; transform: translateY(1000px) rotate(720deg); }
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- Application Content will be rendered here -->
+    </div>
+
+    <!-- Firebase configuration script (assumed to exist in the environment) -->
+    <script type="module">
+        // Canvas environment global variables (assumed available)
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+        // Firebase Initialization (if config is available)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        let app, auth, db;
+        let userId = '';
+        let isAuthReady = false;
+
+        // =========================================================================
+        // GLOBAL GAME CONSTANTS
+        // =========================================================================
+
+        let animals = []; // Stores all data from ANIMALES.json
+        let filteredAnimals = []; // The list of animals for the current quiz
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let isGameActive = false;
+        let difficultyLevel = 1; // 1: Guess Name (Default), 2: Guess Characteristic
+        let currentLanguage = 'en'; // 'en' for English (default), 'es' for Spanish
+        
+        // Mapping properties to questions and options
+        const CHARACTERISTIC_QUESTIONS = [
+            { prop: 'FORMA_NACER', questionKey: 'howBorn', options: ['oviparous', 'viviparous'], json_options: ['Ovíparo', 'Vivíparo'] },
+            { prop: 'ESQUELETO_INTERNO', questionKey: 'hasSkeleton', options: ['vertebrate', 'invertebrate'], json_options: ['Vertebrado', 'Invertebrado'] },
+            { prop: 'ALIMENTACION', questionKey: 'whatEats', options: ['herbivore', 'carnivore', 'omnivore'], json_options: ['Herbívoro', 'Carnívoro', 'Omnívoro'] },
+            { prop: 'HABITAT', questionKey: 'mainHabitat', options: ['savanna', 'forest', 'marine', 'farm'], json_options: ['Sabana', 'Bosque', 'Marino', 'Granja'] }
+        ];
+        
+        // Audio messages for correct answer
+        const CONGRATULATION_MESSAGES = [
+            "Very good!", "Perfect!", "That's correct!", "Excellent job!", "You got it right!"
+        ];
+        
+        // Audio messages for incorrect answer
+        const INCORRECT_MESSAGES = [
+            "Try again!", "Sorry, that's not correct!", "Not quite right!", "Give it another try!", "That's not it!"
+        ];
+        
+        // Language translations
+        const TRANSLATIONS = {
+            en: {
+                // Interface texts
+                title: "Animal Quiz!",
+                start: "START",
+                backToQuiz: "BACK TO QUIZ SELECTION",
+                endGame: "END GAME",
+                nextQuestion: "Next Question",
+                gameOver: "Game Over",
+                yourScore: "Your Final Score:",
+                startAgain: "Start Again",
+                loading: "Loading application...",
+                dataError: "Data Loading Error!",
+                dataErrorMsg: "Could not load the **ANIMALES.json** file. Network connection or remote loading path failed.",
+                notEnoughAnimals: "Not enough animals found (minimum {min}) for the selected filter.",
+                noAnimalsFound: "No animals found for the selected filter. Please select another option.",
+                selectCategory: "Select the category and the **difficulty level**:",
+                allAnimals: "1. All Animals",
+                allAnimalsDesc: "Play with all available animals.",
+                animalsByHabitat: "2. Animals by Habitat",
+                animalsByDiet: "3. Animals by Diet",
+                animalsByBirth: "4. Animals by Birth Type",
+                animalsBySkeleton: "5. Animals by Internal Skeleton",
+                selectSubtype: "Select a subtype",
+                level1Name: "Level 1: Name",
+                level2Characteristic: "Level 2: Characteristic",
+                nameL1: "Name (L1)",
+                characL2: "Charac. (L2)",
+                score: "Score",
+                question: "Question",
+                level1NameDisplay: "Level 1: Name",
+                level2CharacteristicDisplay: "Level 2: Characteristic",
+                correct: "Correct! Well done!",
+                incorrect: "Incorrect! The correct answer was:",
+                congratulations: "Congratulations! You are an expert in {level}.",
+                goodTry: "Good try in {level}! Keep practicing to improve.",
+                gameMode: "Game Mode:",
+                // Questions
+                whatsYourName: "What's your name?",
+                howBorn: "How is this animal born?",
+                hasSkeleton: "Does it have an internal skeleton?",
+                whatEats: "What does this animal eat?",
+                mainHabitat: "What is its main habitat?",
+                // Options
+                oviparous: "Oviparous",
+                viviparous: "Viviparous",
+                vertebrate: "Vertebrate",
+                invertebrate: "Invertebrate",
+                herbivore: "Herbivore",
+                carnivore: "Carnivore",
+                omnivore: "Omnivore",
+                savanna: "Savanna",
+                forest: "Forest",
+                marine: "Marine",
+                farm: "Farm"
+            },
+            es: {
+                // Interface texts
+                title: "¡Quiz de Animales!",
+                start: "EMPEZAR",
+                backToQuiz: "VOLVER A SELECCIÓN DE QUIZ",
+                endGame: "TERMINAR JUEGO",
+                nextQuestion: "Siguiente Pregunta",
+                gameOver: "Juego Terminado",
+                yourScore: "Tu Puntuación Final:",
+                startAgain: "Empezar de Nuevo",
+                loading: "Cargando aplicación...",
+                dataError: "¡Error de Carga de Datos!",
+                dataErrorMsg: "No se pudo cargar el archivo **ANIMALES.json**. La conexión de red o la ruta de carga remota falló.",
+                notEnoughAnimals: "No se encontraron suficientes animales (mínimo {min}) para el filtro seleccionado.",
+                noAnimalsFound: "No se encontraron animales para el filtro seleccionado. Por favor selecciona otra opción.",
+                selectCategory: "Selecciona la categoría y el **nivel de dificultad**:",
+                allAnimals: "1. Todos los Animales",
+                allAnimalsDesc: "Juega con todos los animales disponibles.",
+                animalsByHabitat: "2. Animales por Hábitat",
+                animalsByDiet: "3. Animales por Dieta",
+                animalsByBirth: "4. Animales por Tipo de Nacimiento",
+                animalsBySkeleton: "5. Animales por Esqueleto Interno",
+                selectSubtype: "Selecciona un subtipo",
+                level1Name: "Nivel 1: Nombre",
+                level2Characteristic: "Nivel 2: Característica",
+                nameL1: "Nombre (N1)",
+                characL2: "Carac. (N2)",
+                score: "Puntuación",
+                question: "Pregunta",
+                level1NameDisplay: "Nivel 1: Nombre",
+                level2CharacteristicDisplay: "Nivel 2: Característica",
+                correct: "¡Correcto! ¡Bien hecho!",
+                incorrect: "¡Incorrecto! La respuesta correcta era:",
+                congratulations: "¡Felicidades! Eres un experto en {level}.",
+                goodTry: "¡Buen intento en {level}! Sigue practicando para mejorar.",
+                gameMode: "Modo de Juego:",
+                // Questions
+                whatsYourName: "¿Cuál es tu nombre?",
+                howBorn: "¿Cómo nace este animal?",
+                hasSkeleton: "¿Tiene esqueleto interno?",
+                whatEats: "¿Qué come este animal?",
+                mainHabitat: "¿Cuál es su hábitat principal?",
+                // Options
+                oviparous: "Ovíparo",
+                viviparous: "Vivíparo",
+                vertebrate: "Vertebrado",
+                invertebrate: "Invertebrado",
+                herbivore: "Herbívoro",
+                carnivore: "Carnívoro",
+                omnivore: "Omnívoro",
+                savanna: "Sabana",
+                forest: "Bosque",
+                marine: "Marino",
+                farm: "Granja"
+            }
+        };
+        
+        // Helper function to get translated text
+        const t = (key, replacements = {}) => {
+            let text = TRANSLATIONS[currentLanguage][key] || key;
+            Object.keys(replacements).forEach(key => {
+                text = text.replace(`{${key}}`, replacements[key]);
+            });
+            return text;
+        };
+
+        // Helper function to toggle language
+        window.toggleLanguage = () => {
+            currentLanguage = currentLanguage === 'en' ? 'es' : 'en';
+            // Re-render current screen
+            if (isGameActive) {
+                loadQuestion();
+            } else {
+                renderQuizSelection();
+            }
+        };
+
+        // Helper function to map JSON value (Spanish) to display label based on current language
+        const getDisplayLabel = (prop, jsonValue) => {
+            const char = CHARACTERISTIC_QUESTIONS.find(c => c.prop === prop);
+            if (!char) return jsonValue;
+            
+            const index = char.json_options.findIndex(val => val.toLowerCase() === jsonValue.toLowerCase());
+            if (index === -1) return jsonValue;
+            
+            if (currentLanguage === 'es') {
+                return char.json_options[index]; // Return Spanish value
+            } else {
+                return char.options[index]; // Return English value
+            }
+        };
+
+        // Helper function to map display label to JSON value (Spanish)
+        const getJsonValue = (prop, displayLabel) => {
+            const char = CHARACTERISTIC_QUESTIONS.find(c => c.prop === prop);
+            if (!char) return displayLabel;
+            
+            let index = -1;
+            if (currentLanguage === 'es') {
+                index = char.json_options.findIndex(val => val.toLowerCase() === displayLabel.toLowerCase());
+            } else {
+                index = char.options.findIndex(val => val.toLowerCase() === displayLabel.toLowerCase());
+            }
+            
+            return index !== -1 ? char.json_options[index] : displayLabel;
+        };
+        
+        // RAW URL of the ANIMALES.json file on GitHub
+        const ANIMALS_DATA_URL = 'https://raw.githubusercontent.com/iaworksarabia/ANIMALS/main/ANIMALES.json';
+        
+        // RAW URL of the welcome audio (What's your name?)
+        const WELCOME_AUDIO_URL = 'https://raw.githubusercontent.com/iaworksarabia/ANIMALS/main/AUDIO_PATH/WHAT_S%20YOUR%20NAME.mp3';
+        
+        // RAW URL of the welcome background (PORTADA.png)
+        const WELCOME_BG_URL = 'https://raw.githubusercontent.com/iaworksarabia/ANIMALS/main/PORTADA.png';
+
+
+        // Background audio
+        const backgroundAudio = new Audio('ANIMALS.mp3'); 
+        backgroundAudio.loop = true;
+        backgroundAudio.volume = 0.3; // Low volume for background
+        let currentAnimalAudio = null; // For the animal name audio
+        let welcomeAudio = new Audio(WELCOME_AUDIO_URL); // Welcome audio
+        welcomeAudio.volume = 0.8; 
+        
+        // =========================================================================
+        // TTS (TEXT-TO-SPEECH) FUNCTIONALITY
+        // =========================================================================
+        
+        const synth = window.speechSynthesis;
+        let currentUtterance = null;
+        
+        /**
+         * Converts text to speech.
+         * @param {string} text - The text to speak.
+         * @param {string} lang - Language code (e.g., 'en-US').
+         */
+        window.speakText = (text, lang = 'en-US') => {
+            if (!synth) {
+                console.warn("Web Speech API not supported.");
+                return;
+            }
+            
+            // Stop any current speaking utterance
+            if (currentUtterance && synth.speaking) {
+                synth.cancel();
+            }
+            
+            if (!text || text.trim() === '') return;
+
+            currentUtterance = new SpeechSynthesisUtterance(text);
+            currentUtterance.lang = lang;
+            currentUtterance.rate = 1.0;
+            currentUtterance.volume = 1.0;
+
+            const voice = synth.getVoices().find(v => v.lang.startsWith(lang.substring(0, 2)));
+            if (voice) {
+                currentUtterance.voice = voice;
+            }
+
+            synth.speak(currentUtterance);
+        };
+
+        window.stopSpeech = () => {
+            if (synth && currentUtterance) {
+                synth.cancel();
+            }
+            currentUtterance = null;
+        };
+        
+        /**
+         * Plays a random congratulation message via TTS.
+         */
+        const playRandomCongratulation = () => {
+            const randomIndex = Math.floor(Math.random() * CONGRATULATION_MESSAGES.length);
+            const message = CONGRATULATION_MESSAGES[randomIndex];
+            speakText(message, 'en-US'); 
+        };
+
+        /**
+         * Plays a random incorrect answer message via TTS.
+         */
+        const playRandomIncorrectMessage = () => {
+            const randomIndex = Math.floor(Math.random() * INCORRECT_MESSAGES.length);
+            const message = INCORRECT_MESSAGES[randomIndex];
+            speakText(message, 'en-US'); 
+        };
+
+
+        // =========================================================================
+        // VISUAL EFFECTS (CONFETTI)
+        // =========================================================================
+        
+        const createConfetti = (count = 50) => {
+            const container = document.getElementById('quizContainer');
+            if (!container) return;
+
+            const rect = container.getBoundingClientRect();
+            const fragment = document.createDocumentFragment();
+
+            for (let i = 0; i < count; i++) {
+                const confetti = document.createElement('div');
+                confetti.className = 'confetti animate-confetti';
+                
+                // Random starting position within the bounds of the quiz container
+                const startX = rect.left + Math.random() * rect.width;
+                const startY = rect.top + (rect.height / 2); // Start from the center height
+                
+                confetti.style.left = `${startX}px`;
+                confetti.style.top = `${startY}px`;
+                
+                // Apply random animation delay and properties
+                confetti.style.animationDelay = `${Math.random() * 0.5}s`;
+                confetti.style.transform = `translateY(0) rotate(${Math.random() * 360}deg)`;
+                
+                // Override default animation to ensure it falls from the center top
+                confetti.style.animationName = 'fall';
+                confetti.style.animationDuration = `${2 + Math.random() * 1.5}s`;
+
+                fragment.appendChild(confetti);
+            }
+            
+            document.body.appendChild(fragment);
+
+            // Clean up confetti elements after animation
+            setTimeout(() => {
+                document.querySelectorAll('.confetti').forEach(c => c.remove());
+            }, 4000); // 4 seconds should be enough for the animation to finish
+        };
+
+
+        // =========================================================================
+        // LOADING AND AUDIO FUNCTIONS
+        // =========================================================================
+
+        // Loads data from ANIMALES.json
+        const loadData = async () => {
+            try {
+                const response = await fetch(ANIMALS_DATA_URL); 
+                if (!response.ok) throw new Error(`HTTP Error: ${response.status} ${response.statusText}`);
+                animals = await response.json();
+                console.log('Animal data loaded from URL:', animals.length);
+            } catch (e) {
+                console.error("Error loading data:", e);
+                throw new Error(`Failed to load ANIMALES.json from remote URL: ${e.message}`);
+            }
+        };
+        
+        // Function to play the animal's name audio
+        window.playAnimalAudio = () => {
+            const currentAnimal = filteredAnimals[currentQuestionIndex];
+            if (currentAnimal && currentAnimal.AUDIO_PATH) {
+                const audioPathRaw = currentAnimal.AUDIO_PATH.replace('/blob/80752a9d77970bd88dc24d2f670ba335784d3f1e', '/raw/main');
+                
+                if (currentAnimalAudio) {
+                    currentAnimalAudio.pause();
+                    currentAnimalAudio.currentTime = 0;
+                }
+                currentAnimalAudio = new Audio(audioPathRaw);
+                currentAnimalAudio.play().catch(e => console.error("Error playing animal audio:", e));
+            }
+        };
+
+        // =========================================================================
+        // RENDERING FUNCTIONS
+        // =========================================================================
+        
+        // Utility to add the footer
+        const renderFooter = () => {
+             return `<footer class="app-footer text-xs font-mono italic">iaworksarabia</footer>`;
+        };
+
+        // Renders the welcome screen (Entry point)
+        window.renderWelcome = () => {
+             // Stop any ongoing audio
+            stopSpeech();
+            if (currentAnimalAudio) {
+                currentAnimalAudio.pause();
+                currentAnimalAudio.currentTime = 0;
+            }
+            backgroundAudio.pause();
+            backgroundAudio.currentTime = 0;
+            welcomeAudio.pause();
+            
+            const welcomeHtml = `
+                <div class="flex-grow flex flex-col items-center justify-end p-4 welcome-screen" style="background-image: url('${WELCOME_BG_URL}');">
+                    <div class="w-full max-w-md p-6 mb-16 bg-white/70 backdrop-blur-sm rounded-xl shadow-2xl text-center">
+                        <h1 class="text-4xl font-extrabold text-blue-700 mb-4">${t('title')}</h1>
+                        <button 
+                            class="py-3 px-8 bg-green-600 text-white font-bold text-xl rounded-full shadow-xl hover:bg-green-700 transition duration-200 transform hover:scale-105"
+                            onclick="renderQuizSelection()"
+                        >
+                            ${t('start')}
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.getElementById('app').innerHTML = welcomeHtml + renderFooter();
+        };
+
+        // Renders the filter and difficulty selection screen
+        window.renderQuizSelection = async () => {
+            stopSpeech();
+            if (!isAuthReady) {
+                 document.getElementById('app').innerHTML = `<div class="flex-grow flex flex-col items-center justify-center min-h-screen p-4 bg-gray-100">
+                    <div class="bg-white/90 p-8 rounded-xl shadow-2xl text-center">
+                        <p class="text-xl font-semibold text-gray-800">${t('loading')}</p>
+                    </div>
+                </div>` + renderFooter();
+                return;
+            }
+
+            let dataError = false;
+            try {
+                if (animals.length === 0) {
+                    await loadData();
+                }
+            } catch (e) {
+                console.error(e);
+                dataError = true;
+                document.getElementById('app').innerHTML = `
+                    <div class="flex-grow flex items-center justify-center p-4 bg-gray-100">
+                        <div class="text-center p-8 bg-red-100 text-red-700 rounded-xl shadow-lg border-2 border-red-500">
+                            <h2 class="text-2xl font-bold mb-4">${t('dataError')}</h2>
+                            <p class="mb-4">${t('dataErrorMsg')}</p>
+                            <p class="text-sm">Technical Details: ${e.message}</p>
+                        </div>
+                    </div>
+                ` + renderFooter();
+                return;
+            }
+            
+            // Stop any ongoing audio
+            if (currentAnimalAudio) {
+                currentAnimalAudio.pause();
+                currentAnimalAudio.currentTime = 0;
+            }
+            backgroundAudio.pause();
+            backgroundAudio.currentTime = 0;
+            welcomeAudio.pause(); // Stop welcome audio
+
+            // Categories with translations:
+            const categories = [
+                { label: t('allAnimals'), filterType: 'ALL', description: t('allAnimalsDesc') },
+                { label: t('animalsByHabitat'), filterType: 'HABITAT', options: ['savanna', 'forest', 'marine', 'farm'], json_options: ['Sabana', 'Bosque', 'Marino', 'Granja'] },
+                { label: t('animalsByDiet'), filterType: 'ALIMENTACION', options: ['herbivore', 'carnivore', 'omnivore'], json_options: ['Herbívoro', 'Carnívoro', 'Omnívoro'] },
+                { label: t('animalsByBirth'), filterType: 'FORMA_NACER', options: ['oviparous', 'viviparous'], json_options: ['Ovíparo', 'Vivíparo'] },
+                { label: t('animalsBySkeleton'), filterType: 'ESQUELETO_INTERNO', options: ['vertebrate', 'invertebrate'], json_options: ['Vertebrado', 'Invertebrado'] }
+            ];
+
+            const categoryHtml = categories.map((cat, index) => {
+                if (cat.filterType === 'ALL') {
+                    // Level 1 and Level 2 buttons for "All Animals" (Main block, not collapsible)
+                    return `
+                        <div class="p-4 bg-yellow-100 rounded-xl shadow-md border-2 border-yellow-500 transition mb-6">
+                            <h3 class="text-2xl font-bold text-gray-800 mb-3">${cat.label}</h3>
+                            <p class="text-sm text-gray-600 mb-4">${cat.description}</p>
+                            <div class="flex justify-center space-x-4">
+                                <button 
+                                    class="py-2 px-4 bg-blue-500 text-white font-semibold rounded-full shadow-lg hover:bg-blue-600 transition duration-150 transform hover:scale-105"
+                                    onclick="startGame('${cat.filterType}', null, 1)"
+                                >
+                                    ${t('level1Name')}
+                                </button>
+                                <button 
+                                    class="py-2 px-4 bg-red-500 text-white font-semibold rounded-full shadow-lg hover:bg-red-600 transition duration-150 transform hover:scale-105"
+                                    onclick="startGame('${cat.filterType}', null, 2)"
+                                >
+                                    ${t('level2Characteristic')}
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                } else {
+                    const optionsHtml = cat.options.map((option, optIndex) => {
+                        const jsonValue = cat.json_options[optIndex]; 
+                        return `
+                            <div class="flex flex-col items-center space-y-2 m-2 border p-2 rounded-lg bg-white shadow-sm">
+                                <p class="text-lg font-semibold text-gray-700">${t(option)}</p>
+                                <div class="flex space-x-2">
+                                    <button 
+                                        class="py-2 px-3 text-xs bg-blue-500 text-white font-semibold rounded-full shadow-lg hover:bg-blue-600 transition duration-150 transform hover:scale-105"
+                                        onclick="startGame('${cat.filterType}', '${jsonValue}', 1)"
+                                    >
+                                        ${t('nameL1')}
+                                    </button>
+                                    <button 
+                                        class="py-2 px-3 text-xs bg-red-500 text-white font-semibold rounded-full shadow-lg hover:bg-red-600 transition duration-150 transform hover:scale-105"
+                                        onclick="startGame('${cat.filterType}', '${jsonValue}', 2)"
+                                    >
+                                        ${t('characL2')}
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+                    // Use <details> for collapsible menu
+                    return `
+                        <details class="rounded-xl shadow-lg border-2 border-blue-300 bg-white hover:bg-gray-50 transition duration-150 overflow-hidden">
+                            <summary class="p-4 cursor-pointer text-xl font-bold text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 rounded-xl">
+                                ${cat.label}: ${t('selectSubtype')}
+                            </summary>
+                            <div class="p-4 pt-4 border-t border-gray-200">
+                                <div class="flex flex-wrap justify-center -m-2">${optionsHtml}</div>
+                            </div>
+                        </details>
+                    `;
+                }
+            }).join('');
+
+
+            document.getElementById('app').innerHTML = `
+                <div class="flex-grow flex flex-col items-center justify-start p-2 bg-gray-100 min-h-screen">
+                    <div class="w-full max-w-6xl p-6 bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl text-center border-4 border-yellow-500">
+                        <div class="flex justify-between items-center mb-4">
+                            <h1 class="text-5xl font-extrabold text-blue-700 animate-pulse">${t('title')}</h1>
+                            <button 
+                                class="px-4 py-2 bg-purple-600 text-white font-bold rounded-full shadow-lg hover:bg-purple-700 transition duration-200 transform hover:scale-105"
+                                onclick="toggleLanguage()"
+                                title="Change Language / Cambiar Idioma"
+                            >
+                                ${currentLanguage === 'en' ? '🇪🇸 ES' : '🇺🇸 EN'}
+                            </button>
+                        </div>
+                        <p class="text-xl text-gray-700 mb-8 font-semibold">${t('selectCategory')}</p>
+                        <div class="space-y-4">
+                            ${categoryHtml}
+                        </div>
+                    </div>
+                </div>
+            ` + renderFooter();
+        };
+        
+        // Renders the results screen
+        window.renderResult = () => {
+            stopSpeech();
+            isGameActive = false;
+            backgroundAudio.pause();
+            backgroundAudio.currentTime = 0;
+            if (currentAnimalAudio) {
+                currentAnimalAudio.pause();
+                currentAnimalAudio.currentTime = 0;
+            }
+            welcomeAudio.pause(); // Stop welcome audio
+            
+            const totalQuestions = filteredAnimals.length;
+            const percentage = Math.round((score / totalQuestions) * 100);
+            const levelText = difficultyLevel === 1 ? t('level1NameDisplay') : t('level2CharacteristicDisplay');
+            const resultMessage = percentage >= 70 ? t('congratulations', {level: levelText}) : t('goodTry', {level: levelText});
+
+            const resultHtml = `
+                <div class="flex-grow flex flex-col items-center justify-center p-2 bg-gray-100 min-h-screen">
+                    <div class="w-full max-w-2xl p-8 bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl text-center border-4 border-purple-500">
+                        <h1 class="text-5xl font-extrabold text-purple-700 mb-6">${t('gameOver')}</h1>
+                        <p class="text-xl font-semibold text-gray-600 mb-2">${t('gameMode')} ${levelText}</p>
+                        <p class="text-3xl text-gray-800 mb-4">${t('yourScore')}</p>
+                        <p class="text-6xl font-black text-green-600 mb-8">${score} / ${totalQuestions}</p>
+                        <p class="text-4xl font-extrabold mb-8 ${percentage >= 70 ? 'text-green-500' : 'text-orange-500'}">${percentage}%</p>
+                        <p class="text-xl text-gray-700 mb-8">${resultMessage}</p>
+                        
+                        <button 
+                            class="py-3 px-8 bg-blue-600 text-white font-bold text-xl rounded-full shadow-xl hover:bg-blue-700 transition duration-200 transform hover:scale-105"
+                            onclick="renderQuizSelection()"
+                        >
+                            ${t('startAgain')}
+                        </button>
+                    </div>
+                </div>
+            `;
+            document.getElementById('app').innerHTML = resultHtml + renderFooter();
+        };
+        
+        // =========================================================================
+        // GAME LOGIC
+        // =========================================================================
+
+        // Advances to the next question or ends the game
+        window.nextQuestion = () => {
+            stopSpeech(); // Stop speech before moving on
+            currentQuestionIndex++;
+            loadQuestion();
+        };
+
+        /**
+         * Checks the selected answer. 
+         * @param {string} selectedAnswerLabel - The label chosen by the user (English or Animal Name).
+         * @param {string} correctAnswerJsonValue - The correct answer value from the JSON (Name or Characteristic in Spanish).
+         * @param {string} prop - The characteristic property (or 'NAME' for Level 1).
+         */
+        window.checkAnswer = (selectedAnswerLabel, correctAnswerJsonValue, prop) => {
+            // Stop speech when the user clicks an answer
+            stopSpeech();
+
+            // Only disable answer buttons after selecting an answer, keep other buttons functional
+            document.querySelectorAll('.answer-button').forEach(btn => btn.disabled = true);
+            
+            // Keep speaker buttons and navigation buttons functional
+            // const playAudioBtn = document.getElementById('playAudioBtn');
+            // if(playAudioBtn) playAudioBtn.disabled = true;
+
+            welcomeAudio.pause(); // Stop welcome audio upon selecting an answer
+
+            const feedback = document.getElementById('feedback');
+            const nextButton = document.getElementById('nextButton');
+            
+            nextButton.classList.remove('hidden');
+            
+            // Determine the display label for the correct answer
+            const correctAnswerDisplayLabel = prop === 'NAME' 
+                ? correctAnswerJsonValue // Name is already in English/JSON value
+                : getDisplayLabel(prop, correctAnswerJsonValue); // Convert characteristic to current language label
+
+            if (selectedAnswerLabel === correctAnswerDisplayLabel) {
+                score++;
+                feedback.className = 'text-2xl font-extrabold text-green-600 mb-4 h-8';
+                feedback.innerHTML = t('correct');
+                
+                // 1. Play random congratulation audio
+                playRandomCongratulation();
+                
+                // 2. Trigger confetti effect
+                createConfetti();
+                
+                // Highlight the correct button
+                document.querySelectorAll('.answer-button').forEach(btn => {
+                    // Use a data attribute for a safe comparison
+                    if (btn.getAttribute('data-answer-label') === correctAnswerDisplayLabel) {
+                        btn.classList.add('bg-green-500', 'text-white', 'border-green-700');
+                    }
+                });
+
+            } else {
+                feedback.className = 'text-2xl font-extrabold text-red-600 mb-4 h-8';
+                feedback.innerHTML = `${t('incorrect')} ${correctAnswerDisplayLabel}.`;
+                
+                // 1. Play random incorrect answer audio
+                playRandomIncorrectMessage();
+                
+                // Highlight incorrect and correct buttons
+                document.querySelectorAll('.answer-button').forEach(btn => {
+                    const btnAnswerLabel = btn.getAttribute('data-answer-label');
+                    if (btnAnswerLabel === correctAnswerDisplayLabel) {
+                        btn.classList.add('bg-green-500', 'text-white', 'border-green-700');
+                    } else if (btnAnswerLabel === selectedAnswerLabel) {
+                        btn.classList.add('bg-red-500', 'text-white', 'border-red-700');
+                    }
+                });
+                
+                // Enable the speaker button for the correct answer so user can hear it
+                document.querySelectorAll('.speaker-btn').forEach(speakerBtn => {
+                    const answerContainer = speakerBtn.closest('.answer-container');
+                    if (answerContainer) {
+                        const answerButton = answerContainer.querySelector('.answer-button');
+                        const btnAnswerLabel = answerButton.getAttribute('data-answer-label');
+                        if (btnAnswerLabel === correctAnswerDisplayLabel) {
+                            speakerBtn.disabled = false;
+                            speakerBtn.style.opacity = '1';
+                        }
+                    }
+                });
+            }
+        };
+
+        // Loads and renders the current question
+        const loadQuestion = () => {
+            if (!isGameActive) return;
+
+            if (currentQuestionIndex >= filteredAnimals.length) {
+                renderResult();
+                return;
+            }
+
+            const currentAnimal = filteredAnimals[currentQuestionIndex];
+            
+            let questionText = '';
+            let options = []; // Stores English labels or Animal Names
+            let correctAnswerJsonValue = ''; // Stores the value as it appears in the JSON (for checkAnswer)
+            let questionProp = 'NAME'; // Property being queried
+
+            if (difficultyLevel === 1) {
+                // LEVEL 1: Guess Name (Existing Logic)
+                questionText = t('whatsYourName'); 
+                correctAnswerJsonValue = currentAnimal.NAME;
+                const allAnimalNames = animals.map(a => a.NAME); // Use all animals for decoys
+                
+                let incorrectAnswers = [];
+                // Ensure we have enough decoys if the filtered list is small
+                const decoyPool = allAnimalNames.filter(name => name !== correctAnswerJsonValue);
+
+                while (incorrectAnswers.length < 3 && incorrectAnswers.length < decoyPool.length) {
+                    const randomIndex = Math.floor(Math.random() * decoyPool.length);
+                    const potentialAnswer = decoyPool[randomIndex];
+                    if (!incorrectAnswers.includes(potentialAnswer)) {
+                        incorrectAnswers.push(potentialAnswer);
+                    }
+                }
+                options = [correctAnswerJsonValue, ...incorrectAnswers];
+                options.sort(() => Math.random() - 0.5);
+
+            } else {
+                // LEVEL 2: Guess Characteristic (New Logic)
+                const randomCharacteristic = CHARACTERISTIC_QUESTIONS[Math.floor(Math.random() * CHARACTERISTIC_QUESTIONS.length)];
+                
+                const prop = randomCharacteristic.prop;
+                questionProp = prop; 
+                questionText = t(randomCharacteristic.questionKey);
+                
+                correctAnswerJsonValue = currentAnimal[prop];
+                
+                options.push(getDisplayLabel(prop, correctAnswerJsonValue));
+
+                const charOptionsKeys = randomCharacteristic.options;
+                const charOptionsJson = randomCharacteristic.json_options;
+
+                const wrongOptionsKeys = charOptionsKeys.filter(
+                    (opt, index) => charOptionsJson[index].toLowerCase() !== correctAnswerJsonValue.toLowerCase()
+                );
+                
+                wrongOptionsKeys.sort(() => Math.random() - 0.5);
+                
+                let neededWrong = 4 - options.length;
+                const wrongOptions = wrongOptionsKeys.slice(0, neededWrong).map(key => getDisplayLabel(prop, charOptionsJson[charOptionsKeys.indexOf(key)]));
+                options.push(...wrongOptions);
+                
+                options = [...new Set(options)];
+                options.sort(() => Math.random() - 0.5);
+            }
+
+            // --- Common rendering logic ---
+
+            const animalImagePathRaw = currentAnimal.IMAGE_PATH.replace('/blob/80752a9d77970bd88dc24d2f670ba335784d3f1e', '/raw/main');
+            
+            // 5. Stop previous audio and play the welcome audio
+            if (currentAnimalAudio) {
+                currentAnimalAudio.pause();
+                currentAnimalAudio.currentTime = 0;
+            }
+            welcomeAudio.currentTime = 0;
+            welcomeAudio.play().catch(e => console.warn("Could not start welcome audio playback.", e));
+            stopSpeech(); // Ensure TTS is stopped before question load
+
+            // 6. Render HTML
+            const optionsHtml = options.map((optionLabel, index) => {
+                const escapedOptionLabel = optionLabel.replace(/'/g, "\\'");
+                const escapedCorrectAnswerJsonValue = correctAnswerJsonValue.replace(/'/g, "\\'");
+                
+                return `
+                    <div class="answer-container">
+                        <button 
+                            id="option-${index}" 
+                            class="answer-button w-full p-4 bg-white text-gray-800 font-bold text-lg rounded-xl shadow-lg border-2 border-blue-500 hover:bg-blue-100 disabled:opacity-50 disabled:cursor-not-allowed transition duration-200"
+                            onclick="checkAnswer('${escapedOptionLabel}', '${escapedCorrectAnswerJsonValue}', '${questionProp}')"
+                            data-answer-label="${optionLabel}"
+                        >
+                            ${optionLabel}
+                        </button>
+                        <!-- Speaker button for option (Verde Oscuro) -->
+                        <button 
+                            class="speaker-btn speaker-btn-option"
+                            title="Listen to the answer option"
+                            onclick="speakText('${escapedOptionLabel}')"
+                        >
+                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M11.64 3.073c.484.09.81.52.81.996v15.862a1 1 0 01-1.77.77l-5.63-4.881H2a1 1 0 01-1-1v-6a1 1 0 011-1h2.05l5.63-4.881a1 1 0 011.59-.226zM15 11c0-1.32-.832-2.48-2-2.91V13.91C14.168 13.48 15 12.32 15 11zm3.84-2.84C19.34 9.16 19.89 11 19.89 11s-.55 1.84-1.05 2.84a5.003 5.003 0 000-5.68z"/>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            const quizContent = `
+                <div id="quizContainer" class="w-full h-full max-w-none p-4 bg-white/95 backdrop-blur-sm rounded-3xl shadow-2xl text-center border-4 border-blue-500 relative">
+                    <!-- Header with Score and Language Button -->
+                    <div class="flex justify-between items-center mb-6">
+                        <div class="text-2xl font-semibold text-blue-700">
+                            ${t('score')}: ${score} | ${t('question')}: ${currentQuestionIndex + 1}/${filteredAnimals.length}
+                            <span class="text-lg font-normal text-gray-500 ml-2">(${difficultyLevel === 1 ? t('level1NameDisplay') : t('level2CharacteristicDisplay')})</span>
+                        </div>
+                        <button 
+                            class="px-4 py-2 bg-purple-600 text-white font-bold rounded-full shadow-lg hover:bg-purple-700 transition duration-200 transform hover:scale-105"
+                            onclick="toggleLanguage()"
+                            title="Change Language / Cambiar Idioma"
+                        >
+                            ${currentLanguage === 'en' ? '🇪🇸 ES' : '🇺🇸 EN'}
+                        </button>
+                    </div>
+                    
+                    <!-- Main Content Area -->
+                    <div class="flex flex-col items-center space-y-8">
+                        <!-- Animal Image - Positioned above the question -->
+                        <div class="relative w-80 h-80 mx-auto">
+                            <img src="${animalImagePathRaw}" alt="Animal to guess" class="w-full h-full object-contain rounded-xl shadow-2xl border-4 border-yellow-500" onerror="this.onerror=null;this.src='https://placehold.co/320x320/FFD700/000000?text=IMAGE+NOT+AVAILABLE';">
+                            
+                            <button 
+                                id="playAudioBtn"
+                                class="absolute -bottom-6 right-0 p-4 bg-red-500 text-white rounded-full shadow-xl hover:bg-red-600 transition transform hover:scale-110 focus:outline-none"
+                                title="Listen to the animal's name"
+                                onclick="playAnimalAudio()"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" viewBox="0 0 20 20" fill="currentColor">
+                                    <path fill-rule="evenodd" d="M9.383 3.076A1 1 0 0110 4v12a1 1 0 01-1.707.707L4.586 13H2a1 1 0 01-1-1V8a1 1 0 011-1h2.586l3.707-3.707a1 1 0 011.09-.217zM14.657 17.07a1 1 0 001.09-1.707 4.001 4.001 0 000-6.726 1 1 0 00-1.09-1.707 6.002 6.002 0 010 10.14zM16.596 15.006a8.001 8.001 0 000-10.012 1 1 0 00-1.715 1.054 6.002 6.002 0 010 7.904 1 1 0 001.715 1.054z" clip-rule="evenodd" />
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Question Text and Speaker Button -->
+                        <div class="flex items-center justify-center space-x-4 mb-6">
+                            <h2 id="questionText" class="text-4xl font-extrabold text-gray-800">${questionText}</h2>
+                            <!-- Speaker button for question (Azul Marino) -->
+                            <button 
+                                class="speaker-btn speaker-btn-question"
+                                title="Listen to the question"
+                                onclick="speakText('${questionText.replace(/'/g, "\\'")}')"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M11.64 3.073c.484.09.81.52.81.996v15.862a1 1 0 01-1.77.77l-5.63-4.881H2a1 1 0 01-1-1v-6a1 1 0 011-1h2.05l5.63-4.881a1 1 0 011.59-.226zM15 11c0-1.32-.832-2.48-2-2.91V13.91C14.168 13.48 15 12.32 15 11zm3.84-2.84C19.34 9.16 19.89 11 19.89 11s-.55 1.84-1.05 2.84a5.003 5.003 0 000-5.68z"/>
+                                </svg>
+                            </button>
+                        </div>
+                        
+                        <!-- Feedback Area -->
+                        <div id="feedback" class="text-2xl font-bold mb-6 h-8"></div>
+                        
+                        <!-- Answer Options -->
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full max-w-4xl">
+                            ${optionsHtml}
+                        </div>
+                    </div>
+
+                    <!-- Navigation Buttons -->
+                    <div class="flex flex-col sm:flex-row justify-center space-y-3 sm:space-y-0 sm:space-x-4 mt-8">
+                        <!-- Button 1: Back to Quiz Selection -->
+                        <button 
+                            id="backToQuizBtn"
+                            class="py-3 px-6 bg-yellow-500 text-white font-bold text-sm rounded-full shadow-xl hover:bg-yellow-600 transition duration-200 transform hover:scale-105"
+                            onclick="renderQuizSelection()"
+                        >
+                            ${t('backToQuiz')}
+                        </button>
+                        
+                        <!-- Button 2: End Game -->
+                        <button 
+                            id="endGameBtn"
+                            class="py-3 px-6 bg-red-500 text-white font-bold text-sm rounded-full shadow-xl hover:bg-red-600 transition duration-200 transform hover:scale-105"
+                            onclick="renderWelcome()"
+                        >
+                            ${t('endGame')}
+                        </button>
+
+                        <!-- Button 3: Next Question (hidden initially) -->
+                        <button 
+                            id="nextButton" 
+                            class="py-3 px-8 bg-purple-600 text-white font-bold text-xl rounded-full shadow-xl hover:bg-purple-700 transition duration-200 hidden transform hover:scale-105"
+                            onclick="nextQuestion()"
+                        >
+                            ${t('nextQuestion')}
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            document.getElementById('app').innerHTML = `<div class="flex-grow flex flex-col items-center justify-start p-2 bg-gray-100 min-h-screen">${quizContent}</div>` + renderFooter();
+        };
+        
+        /**
+         * Starts the game with the selected filter and difficulty.
+         * @param {string} filterType - Filter type (e.g., 'HABITAT').
+         * @param {string} filterValue - Filter value (e.g., 'Sabana' - MUST be the JSON value).
+         * @param {number} level - Difficulty level (1 or 2).
+         */
+        window.startGame = (filterType, filterValue, level) => {
+            difficultyLevel = level; // Set the global difficulty level
+
+            // 1. Filter Animals
+            if (filterType === 'ALL') {
+                filteredAnimals = [...animals];
+            } else {
+                // Mapping of filter types to column names (uppercase)
+                const columnMap = {
+                    'HABITAT': 'HABITAT',
+                    'ALIMENTACION': 'ALIMENTACION',
+                    'FORMA_NACER': 'FORMA_NACER',
+                    'ESQUELETO_INTERNO': 'ESQUELETO_INTERNO'
+                };
+                
+                const property = columnMap[filterType];
+                const normalizedFilterValue = filterValue.toLowerCase(); // Filter value is the Spanish value from JSON
+                
+                filteredAnimals = animals.filter(animal => 
+                    animal[property] && animal[property].toLowerCase().includes(normalizedFilterValue.toLowerCase())
+                );
+            }
+
+            const minAnimals = difficultyLevel === 1 ? 4 : 1;
+            
+            if (filteredAnimals.length < minAnimals) {
+                let message = t('notEnoughAnimals', {min: minAnimals});
+                if (filteredAnimals.length === 0) {
+                     message = t('noAnimalsFound');
+                }
+                document.getElementById('app').innerHTML = `<div class="flex-grow flex items-center justify-center p-4 bg-gray-100"><div class="text-center p-8 bg-red-100 text-red-700 rounded-xl shadow-lg">${message}</div></div>` + renderFooter();
+                setTimeout(renderQuizSelection, 3000);
+                return;
+            }
+            
+            filteredAnimals.sort(() => Math.random() - 0.5);
+
+            // 2. Initialize game state
+            currentQuestionIndex = 0;
+            score = 0;
+            isGameActive = true;
+
+            // 3. Play background music
+            backgroundAudio.currentTime = 0;
+            backgroundAudio.play().catch(e => console.warn("Could not start background audio playback.", e));
+
+            // 4. Start the first question
+            loadQuestion();
+        };
+
+
+        // =========================================================================
+        // FIREBASE AND APPLICATION INITIALIZATION
+        // =========================================================================
+
+        const initApp = async () => {
+            if (Object.keys(firebaseConfig).length > 0) {
+                try {
+                    app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    // Initial authentication
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken).catch(e => console.error("Error signing in with custom token:", e));
+                    } else {
+                        await signInAnonymously(auth).catch(e => console.error("Error signing in anonymously:", e));
+                    }
+                } catch (e) {
+                    console.error("Error initializing Firebase:", e);
+                }
+
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        console.log("User authenticated:", userId);
+                    } else {
+                        userId = crypto.randomUUID(); 
+                        console.log("User signed out or anonymous.");
+                    }
+                    isAuthReady = true;
+                    renderWelcome(); 
+                });
+            } else {
+                isAuthReady = true;
+                userId = crypto.randomUUID();
+                renderWelcome(); 
+            }
+        };
+
+        initApp();
+
+    </script>
+</body>
+</html>
